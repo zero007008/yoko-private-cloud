@@ -77,10 +77,11 @@ async function signIn(){const email=$("email").value.trim();const password=$("pa
 async function signUp(){const email=$("email").value.trim();const password=$("password").value;if(!email||password.length<8)throw new Error("Enter a valid email and a password with at least 8 characters.");const data=await authRequest("/signup",{email,password});if(data.access_token){saveSession(data);await openApp();}else status("authStatus","Account created. Check your email to confirm, then sign in.","ok");}
 async function openApp(preferredFamily){if(!session||!session.access_token)throw new Error("Please sign in again.");$("authView").classList.add("hidden");$("appView").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");const me=await api("/api/me");$("welcome").textContent=me.email||"Signed in";memberships=me.memberships||[];const sel=$("familySelect");sel.replaceChildren();memberships.forEach(m=>{const o=document.createElement("option");o.value=m.family_id;o.textContent=m.family_name+" · "+m.role;sel.appendChild(o)});if(!memberships.length){status("mainStatus","No family space is linked to this account yet.","error");return;}activeFamily=(preferredFamily&&memberships.some(m=>m.family_id===preferredFamily))?preferredFamily:memberships[0].family_id;sel.value=activeFamily;updateRole();await loadFiles();}
 function updateRole(){const m=memberships.find(x=>x.family_id===activeFamily);$("rolePill").textContent=m?m.role:"Member";$("createInviteBtn").disabled=!m||!["owner","admin"].includes(m.role);}
-async function loadFiles(){if(!activeFamily)return;status("mainStatus","Loading files…");const data=await api("/api/files?family_id="+encodeURIComponent(activeFamily));const list=$("fileList");list.replaceChildren();$("fileCount").textContent=String(data.files.length);if(!data.files.length){list.className="empty";list.textContent="No files yet. Upload your first file.";status("mainStatus","Ready.","ok");return;}list.className="";data.files.forEach(f=>{const row=document.createElement("div");row.className="file";const info=document.createElement("div");info.className="file-name";const title=document.createElement("strong");title.textContent=f.file_name;const meta=document.createElement("small");meta.textContent=formatSize(f.size_bytes)+" · "+new Date(f.created_at).toLocaleString();info.append(title,meta);const actions=document.createElement("div");actions.className="file-actions";const dl=document.createElement("button");dl.textContent="Download";dl.onclick=()=>downloadFile(f);const del=document.createElement("button");del.textContent="Delete";del.className="danger";del.onclick=()=>deleteFile(f);actions.append(dl,del);row.append(info,actions);list.append(row)});status("mainStatus","Files loaded.","ok");}
+async function loadFiles(){if(!activeFamily)return;status("mainStatus","Loading files…");const data=await api("/api/files?family_id="+encodeURIComponent(activeFamily));const list=$("fileList");list.replaceChildren();$("fileCount").textContent=String(data.files.length);if(!data.files.length){list.className="empty";list.textContent="No files yet. Upload your first file.";status("mainStatus","Ready.","ok");return;}list.className="";data.files.forEach(f=>{const row=document.createElement("div");row.className="file";const info=document.createElement("div");info.className="file-name";const title=document.createElement("strong");title.textContent=f.file_name;const meta=document.createElement("small");meta.textContent=formatSize(f.size_bytes)+" · "+new Date(f.created_at).toLocaleString();info.append(title,meta);const actions=document.createElement("div");actions.className="file-actions";const dl=document.createElement("button");dl.textContent="Download";dl.onclick=()=>downloadFile(f);const rename=document.createElement("button");rename.textContent="Rename";rename.className="secondary";rename.onclick=()=>renameFile(f);const del=document.createElement("button");del.textContent="Delete";del.className="danger";del.onclick=()=>deleteFile(f);actions.append(dl,rename,del);row.append(info,actions);list.append(row)});status("mainStatus","Files loaded.","ok");}
 function formatSize(n){if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(1)+" MB";}
 async function uploadFile(){await ensureSession();const file=$("fileInput").files[0];if(!file)throw new Error("Choose a file first.");if(file.size>52428800)throw new Error("This file is larger than 50 MB.");if(!activeFamily)throw new Error("Select a family space.");const safe=file.name.replace(/[^a-zA-Z0-9._ -]/g,"_").slice(0,120)||"file";const path=activeFamily+"/"+session.user.id+"/"+crypto.randomUUID()+"-"+safe;status("mainStatus","Uploading…");const encoded=path.split("/").map(encodeURIComponent).join("/");const r=await fetch(SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+encoded,{method:"POST",headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":file.type||"application/octet-stream","x-upsert":"false"},body:file});if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.message||e.error||"Upload failed ("+r.status+")");}try{await api("/api/files",{method:"POST",body:{family_id:activeFamily,object_path:path,file_name:safe,content_type:file.type||"application/octet-stream",size_bytes:file.size}});}catch(e){await fetch(SUPABASE_URL+"/storage/v1/object/"+BUCKET+"/"+encoded,{method:"DELETE",headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token}});throw e;}$("fileInput").value="";await loadFiles();}
 async function downloadFile(f){await ensureSession();status("mainStatus","Preparing download…");const path=f.object_path.split("/").map(encodeURIComponent).join("/");const r=await fetch(SUPABASE_URL+"/storage/v1/object/authenticated/"+BUCKET+"/"+path,{headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token}});if(!r.ok)throw new Error("Download failed ("+r.status+")");const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=f.file_name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status("mainStatus","Download started.","ok");}
+async function renameFile(f){const next=prompt("New file name",f.file_name);if(next===null)return;const name=next.trim();if(!name||name===f.file_name)return;await api("/api/files/"+encodeURIComponent(f.id),{method:"PATCH",body:{file_name:name}});await loadFiles();}
 async function deleteFile(f){if(!confirm("Delete "+f.file_name+"?"))return;await api("/api/files/"+encodeURIComponent(f.id),{method:"DELETE"});await loadFiles();}
 async function createInvite(){const email=$("inviteEmail").value.trim()||null;const role=$("inviteRole").value;const data=await api("/api/invites",{method:"POST",body:{family_id:activeFamily,email,role}});$("inviteResult").textContent="Invite code: "+data.code+" · Valid for 7 days. Copy and share privately.";status("mainStatus","Invite created.","ok");}
 async function redeemInvite(){const code=$("redeemCode").value.trim();if(!code)throw new Error("Paste an invite code.");const result=await api("/api/invites/redeem",{method:"POST",body:{code}});$("redeemCode").value="";await openApp(result.family_id);status("mainStatus","You joined the family.","ok");}
@@ -157,6 +158,8 @@ async function audit(env, userId, familyId, action, path, details) {
   ).bind(crypto.randomUUID(), familyId || null, userId, action, path || null, JSON.stringify(details || {})).run();
 }
 async function handleApi(request, env) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) return json({ error: "origin_forbidden" }, 403);
   const auth = await getUser(request);
   if (!auth) return json({ error: "unauthorized" }, 401);
   const user = auth.user;
@@ -205,6 +208,32 @@ async function handleApi(request, env) {
     ).bind(id, familyId, user.id, objectPath, fileName, contentType, size).run();
     await audit(env, user.id, familyId, "file_uploaded", objectPath, { size_bytes: size });
     return json({ id, status: "saved" }, 201);
+  }
+
+  const renameMatch = url.pathname.match(/^\/api\/files\/([0-9a-f-]{36})$/i);
+  if (renameMatch && request.method === "PATCH") {
+    const file = await env.DB.prepare(
+      "SELECT id,family_id,user_id,object_path,file_name FROM file_metadata WHERE id=?"
+    ).bind(renameMatch[1]).first();
+    if (!file) return json({ error: "not_found" }, 404);
+    const memberships = await getMemberships(user.id, token);
+    if (!memberships.some(m => m.family_id === file.family_id)) return json({ error: "forbidden" }, 403);
+    if (file.user_id !== user.id) return json({ error: "only_uploader_can_rename" }, 403);
+    const body = await request.json().catch(() => null);
+    const newName = body && String(body.file_name || "");
+    if (!safeName(newName)) return json({ error: "invalid_file_name" }, 400);
+    const newPath = file.family_id + "/" + user.id + "/" + crypto.randomUUID() + "-" + newName;
+    const moved = await fetch(SUPABASE_URL + "/storage/v1/object/move", {
+      method: "POST",
+      headers: { apikey: SUPABASE_KEY, authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ bucketId: BUCKET, sourceKey: file.object_path, destinationKey: newPath })
+    });
+    if (!moved.ok) return json({ error: "storage_rename_failed" }, 502);
+    await env.DB.prepare(
+      "UPDATE file_metadata SET object_path=?,file_name=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?"
+    ).bind(newPath, newName, file.id).run();
+    await audit(env, user.id, file.family_id, "file_renamed", newPath, { previous_name: file.file_name });
+    return json({ status: "renamed", file_name: newName });
   }
 
   const fileMatch = url.pathname.match(/^\/api\/files\/([0-9a-f-]{36})$/i);
@@ -291,7 +320,9 @@ export default {
       catch (error) { return json({ error: error.status === 429 ? "rate_limit_exceeded" : "request_failed" }, error.status || 500); }
     }
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-      return new Response(APP_HTML, {
+      const nonce = crypto.randomUUID().replace(/-/g, "");
+      const html = APP_HTML.replace("<script>", '<script nonce="' + nonce + '">');
+      return new Response(html, {
         headers: {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
@@ -299,7 +330,7 @@ export default {
           "referrer-policy": "no-referrer",
           "x-frame-options": "DENY",
           "permissions-policy": "camera=(), microphone=(), geolocation=()",
-          "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://xcftbumiztecansioxme.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+          "content-security-policy": "default-src 'self'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://xcftbumiztecansioxme.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         }
       });
     }
