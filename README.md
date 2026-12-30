@@ -14,7 +14,7 @@ Mobile-first private family file storage, designed for use from a phone browser.
 - Each new account receives a private family space and Owner role.
 - Owners/Admins can create 7-day invite codes for Members or Admins.
 - Members can join another family using an invite code.
-- Upload, list, download, and delete family files.
+- Upload, list, download, rename, and delete family files.
 - Family members can read files in their family space; owners/admins can delete any family file.
 - File size cap: 50 MB.
 
@@ -23,7 +23,7 @@ Mobile-first private family file storage, designed for use from a phone browser.
 - Worker validates access tokens through Supabase Auth's `/auth/v1/user` endpoint.
 - Supabase RLS restricts family membership and Storage object access.
 - Upload paths are scoped to `family_id/user_id/file`.
-- Worker API includes per-user rate limiting and audit events.
+- Worker API includes per-user rate limiting, same-origin checks, nonce-based script CSP, and audit events.
 - No service-role key, database password, or private API secret is stored in this repository.
 
 ## Resources
@@ -34,3 +34,7 @@ Mobile-first private family file storage, designed for use from a phone browser.
 
 ## Deployment
 The deployed Worker entrypoint is `src/worker.js`. It serves the app at `/` and the health endpoint at `/health`.
+
+
+## App URL
+- https://yoko-private-cloud.fieldjournal.workers.dev
