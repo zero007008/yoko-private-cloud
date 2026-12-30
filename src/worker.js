@@ -231,6 +231,7 @@ async function handleApi(request, env) {
   }
 
   if (url.pathname === "/api/invites" && request.method === "POST") {
+    await rateLimit(env, user.id, "invite_create", 10);
     const body = await request.json().catch(() => null);
     if (!body || !/^[0-9a-f-]{36}$/i.test(String(body.family_id || ""))) return json({ error: "invalid_request" }, 400);
     const role = body.role === "admin" ? "admin" : "member";
@@ -246,6 +247,7 @@ async function handleApi(request, env) {
   }
 
   if (url.pathname === "/api/invites/redeem" && request.method === "POST") {
+    await rateLimit(env, user.id, "invite_redeem", 20);
     const body = await request.json().catch(() => null);
     const code = body && String(body.code || "").trim();
     if (!code || !/^[a-f0-9]{48}$/i.test(code)) return json({ error: "invalid_invite_code" }, 400);
