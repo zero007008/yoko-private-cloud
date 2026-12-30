@@ -1,0 +1,9 @@
+name = "yoko-private-cloud"
+main = "src/worker.js"
+compatibility_date = "2026-12-30"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "yoko-private-cloud"
+database_id = "e299e952-b4b0-4465-9414-87f3489a4d4c"
